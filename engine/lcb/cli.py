@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 import tempfile
@@ -13,6 +14,7 @@ from lcb.graph.core import impact
 from lcb.graph.sample import seed_graph
 from lcb.graph.store import InMemoryGraph, PostgresGraph, sync_contract
 from lcb.ingestion.cdr import blocks_from_json
+from lcb.ingestion.markdown import ingerir_pasta
 from lcb.ingestion.pipeline import ingest_document, reindex_document
 from lcb.sample_data import seed
 from lcb.services import Services, build_services
@@ -89,6 +91,17 @@ def cmd_ingest(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ingest_md(a: argparse.Namespace) -> int:
+    # Só vetores e embedder: o .md não passa pelo PostgreSQL nem pelo armazenamento de originais.
+    load_env_files()
+    s = dataclasses.replace(Settings.from_env(), repo="memory", objects="local")
+    if s.vectors == "none":
+        print("defina LCB_VECTORS=qdrant (ou memory) para o ingest-md", file=sys.stderr)
+        return 2
+    _dump(ingerir_pasta(build_services(s), Path(a.raiz)))
+    return 0
+
+
 def cmd_reindex(a: argparse.Namespace) -> int:
     print(f"{reindex_document(_services(), a.document_id)} chunks reindexados")
     return 0
@@ -161,6 +174,9 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--cdr", help="JSON no formato cdr-v0 com o texto já extraído")
     i.add_argument("--mime", default="application/pdf")
     i.set_defaults(fn=cmd_ingest)
+    im = sub.add_parser("ingest-md", help="indexa os .md do Legal Company Brain (um por fonte)")
+    im.add_argument("raiz")
+    im.set_defaults(fn=cmd_ingest_md)
     r = sub.add_parser("reindex", help="reenvia os chunks de um documento ao Qdrant")
     r.add_argument("document_id")
     r.set_defaults(fn=cmd_reindex)
