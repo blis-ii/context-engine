@@ -84,13 +84,20 @@ def cortar(cab: dict[str, str], corpo: str) -> list[Trecho]:
     return [Trecho(i, local, "\n".join(linhas)) for i, (local, linhas) in enumerate(partes)]
 
 
-def ingerir_pasta(services: Services, raiz: Path) -> dict[str, int]:
+def ingerir_pasta(services: Services, raiz: Path) -> dict:
+    """doc_id → nº de trechos; arquivos inválidos ficam em `_erros` e não interrompem os outros."""
     if services.vectors is None or services.embedder is None:
         raise RuntimeError("ingest-md precisa de LCB_VECTORS e LCB_EMBEDDER configurados")
     modelo = getattr(services.embedder, "model_name", "hashing")
-    resultado: dict[str, int] = {}
+    resultado: dict = {}
+    erros: dict[str, dict[str, str]] = {}
     for caminho in sorted(Path(raiz).rglob("*.md")):
-        cab, corpo = ler_md(caminho.read_text(encoding="utf-8"))
+        try:
+            cab, corpo = ler_md(caminho.read_text(encoding="utf-8"))
+        except (ValueError, UnicodeDecodeError) as e:
+            # Arquivo ruim não interrompe os outros; sem cabeçalho válido nada é indexado.
+            erros[caminho.relative_to(raiz).as_posix()] = {"erro": str(e)}
+            continue
         trechos = cortar(cab, corpo)
         base = {
             "doc_id": cab["id"], "tipo": cab["tipo"], "pasta": cab["pasta"],
@@ -107,4 +114,6 @@ def ingerir_pasta(services: Services, raiz: Path) -> dict[str, int]:
                        for t, v in zip(lote, vetores)]
         services.vectors.replace_doc(cab["id"], pontos)
         resultado[cab["id"]] = len(trechos)
+    if erros:
+        resultado["_erros"] = erros
     return resultado

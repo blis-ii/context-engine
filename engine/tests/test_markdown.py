@@ -86,6 +86,18 @@ class TestIngerirPasta(unittest.TestCase):
             self.assertEqual(payload["embedding_model"], "hashing")
             self.assertEqual(payload["suspeita_injecao"], False)
 
+    def test_md_malformado_nao_interrompe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            (raiz / "a_ruim.md").write_text("sem cabeçalho", encoding="utf-8")
+            (raiz / "b_bom.md").write_text(_md("id: B\ntipo: email\npasta: ALFA", "ok"), encoding="utf-8")
+            s = build_services(Settings(repo="memory", objects="local", local_dir=tmp,
+                                        vectors="memory", embedder="hashing"))
+            res = ingerir_pasta(s, raiz)
+            self.assertEqual(res["B"], 1)
+            self.assertIn("erro", res["_erros"]["a_ruim.md"])
+            self.assertEqual(s.vectors.count(), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
