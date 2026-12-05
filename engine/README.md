@@ -135,3 +135,10 @@ Perfis: `socio` decide, revisa posição e registra norma; `advogado` lê, corri
 `estagiario` só vê grade, posições e grafo, sem valores nem exceções. A pasta limita os contratos.
 
 As leituras da etapa de IA entram por `PUT /playbook/readings`. Tudo em `playbook_record`, só acréscimo.
+
+## Login por e-mail e senha
+
+Opcional, junto com o SSO: `PASSWORD_LOGIN=true` e `LCB_SESSION_SECRET` (32+ caracteres).
+`python -m lcb.cli init-db`, depois `add-user` e `set-password <email>` (a senha é digitada no terminal).
+`POST /auth/login` com `email` e `password` devolve `access_token` (1 hora). Cinco erros bloqueiam a conta
+por 15 minutos. Em servidor, só com HTTPS e com limite de requisições por IP.
