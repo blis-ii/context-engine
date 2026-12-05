@@ -25,6 +25,7 @@ class Profile:
 
 
 PROFILES: dict[str, Profile] = {
+    "socio": Profile(True, True, True, frozenset({"law", "position", "template", "exception", "contract"})),
     "advogado": Profile(True, True, True, frozenset({"law", "position", "template", "exception", "contract"})),
     "estagiario": Profile(True, False, False, frozenset({"law", "position", "template", "contract"})),
     # admin cuida de usuários e operação: vê o status, não o conteúdo (sigilo profissional)
