@@ -97,3 +97,28 @@ LCB_EMBEDDER=fastembed python -m lcb.cli ingest-md ../caminho/para/conhecimento
 - **Busca:** `search_por_pastas(vetor, pastas, limite)` devolve `(id, score, payload)` só das pastas pedidas; lista de pastas vazia devolve nada.
 - **`QDRANT_URL`:** `path:<pasta>` usa o Qdrant local em arquivo (sem Docker), `:memory:` usa memória, e qualquer outro valor é a URL de um servidor.
 - **Modelo:** quem consulta precisa usar o mesmo `EMBED_MODEL` (o payload grava `embedding_model` para conferir).
+## API, login e permissões
+
+```bash
+python -m lcb.cli init-db && python -m lcb.cli seed-access     # usuários FICTÍCIOS
+uvicorn --factory lcb.api.app:create_app_from_env --host 127.0.0.1 --port 8000
+```
+
+Login: `AUTH_MODE=oidc` (SSO; configure `OIDC_*`) ou `AUTH_MODE=dev` com `LCB_DEV_AUTH_SECRET` (32+ caracteres)
+e `python -m lcb.cli dev-token joao@example.com`. A API não recebe senhas.
+
+Pasta (`fontes.acessos`) decide quais contratos a pessoa vê. O perfil decide o que aparece
+(proposta a validar, em `lcb/auth/policy.py`):
+
+| Perfil | Status e motivos | Trechos | Valores | Aprovador e evidências | Grafo |
+|---|---|---|---|---|---|
+| advogado | sim | sim | sim | sim | completo nas suas pastas |
+| estagiario | sim | sim | não | não | sem exceções |
+| admin | sim | não | não | não | não |
+
+A CLI não aplica permissões: é ferramenta de operação, para quem já tem acesso ao banco.
+
+## Grafo e S3
+
+`graph-sync CTR-001 [--demo]` e `graph-impact law:demo-juros`. Originais no S3 com `LCB_OBJECTS=s3`
+(`scripts/aws_setup_bucket.py` cria o bucket).

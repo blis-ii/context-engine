@@ -78,9 +78,11 @@ def main() -> int:
 
     s3 = session.client("s3")
     try:
+        # em us-east-1 a API recusa CreateBucketConfiguration; nas demais regiões ele é obrigatório
+        location = {} if a.region == "us-east-1" else {
+            "CreateBucketConfiguration": {"LocationConstraint": a.region}}
         s3.create_bucket(Bucket=bucket, ObjectLockEnabledForBucket=True,
-                         ObjectOwnership="BucketOwnerEnforced",
-                         CreateBucketConfiguration={"LocationConstraint": a.region})
+                         ObjectOwnership="BucketOwnerEnforced", **location)
         print("bucket criado")
     except ClientError as e:
         if e.response["Error"]["Code"] != "BucketAlreadyOwnedByYou":
@@ -100,8 +102,12 @@ def main() -> int:
     versioning = s3.get_bucket_versioning(Bucket=bucket).get("Status")
     lock = s3.get_object_lock_configuration(Bucket=bucket)["ObjectLockConfiguration"]
     print(f"versionamento={versioning} object_lock={lock}")
-    print(f"\nPara o .env:\nMINIO_ENDPOINT=s3.{a.region}.amazonaws.com\nMINIO_REGION={a.region}\n"
-          f"MINIO_BUCKET={bucket}\nMINIO_SECURE=true")
+    print()
+    print("Para o .env:")
+    print("LCB_OBJECTS=s3")
+    print(f"AWS_PROFILE={a.profile}")
+    print(f"S3_BUCKET={bucket}")
+    print(f"S3_REGION={a.region}")
     return 0
 
 
