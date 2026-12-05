@@ -68,6 +68,35 @@ Sem `--cdr`, o pipeline tenta ler o PDF com `pypdf` (só PDFs com texto digital;
 
 Schema definitivo do CDR, permissões de **leitura** por usuário (diferentes da autorização para aprovar), auditoria além de `validation_run`, regras para múltiplos aprovadores e moeda única (BRL) no MVP.
 
+## Entrada `.md` do Legal Company Brain
+
+O backend do Legal Company Brain (repositório `blis-ii/legal-company-brain`) exporta **um `.md` por fonte** (contrato, e-mail, posição do playbook, alteração legal). Este motor só indexa; quem decide acesso e vigência é o backend dele.
+
+```markdown
+---
+id: email_03_E3            # obrigatório e estável: reingerir substitui, não duplica
+tipo: email                # obrigatório: contrato | email | playbook | norma
+pasta: ALFA                # obrigatório: a busca filtra por pasta (sem pasta, não indexa)
+titulo: "Paulo Moraes → equipe: juros de 2% na Embalix"
+contrato: C2               # opcional
+data: 2023-11-09
+autor: Paulo Moraes
+suspeita_injecao: false
+---
+<texto>
+```
+
+```bash
+LCB_VECTORS=qdrant QDRANT_URL=path:.data/qdrant QDRANT_COLLECTION=lcb_conhecimento \
+LCB_EMBEDDER=fastembed python -m lcb.cli ingest-md ../caminho/para/conhecimento
+```
+
+- **Corte:** contratos por item de cláusula (`cl. 8.3`, com o título da cláusula) e por item de anexo (`Anexo I, item 2`); e-mail, posição e alteração inteiros.
+- **Payload de cada ponto:** `doc_id, tipo, pasta, titulo, local, data, autor, contrato, suspeita_injecao, texto, embedding_model`.
+- **ID do ponto:** `uuid5(NAMESPACE_URL, "<doc_id>#<ordinal>")`; antes de gravar, os pontos antigos do `doc_id` são apagados.
+- **Busca:** `search_por_pastas(vetor, pastas, limite)` devolve `(id, score, payload)` só das pastas pedidas; lista de pastas vazia devolve nada.
+- **`QDRANT_URL`:** `path:<pasta>` usa o Qdrant local em arquivo (sem Docker), `:memory:` usa memória, e qualquer outro valor é a URL de um servidor.
+- **Modelo:** quem consulta precisa usar o mesmo `EMBED_MODEL` (o payload grava `embedding_model` para conferir).
 ## API, login e permissões
 
 ```bash
