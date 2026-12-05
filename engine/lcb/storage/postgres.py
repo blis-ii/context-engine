@@ -70,7 +70,7 @@ class PostgresRepository:
 
     def init_schema(self) -> None:
         with self._conn() as c:
-            for name in ("schema.sql", "graph.sql", "fontes.sql", "playbook.sql"):
+            for name in ("schema.sql", "graph.sql", "fontes.sql", "playbook.sql", "auth.sql"):
                 c.execute(SCHEMA_PATH.with_name(name).read_text(encoding="utf-8"))
 
     def save_client(self, client: Client) -> None:

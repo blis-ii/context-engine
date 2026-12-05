@@ -9,11 +9,14 @@ import os
 from datetime import date
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from lcb.api.playbook_routes import router as playbook_router
+from lcb.auth.passwords import MAX_LENGTH, SESSION_SECONDS, PasswordAuth, PostgresCredentials
 from lcb.auth.policy import User, filter_context, filter_impact, filter_validation
 from lcb.auth.tokens import AuthError, verifier_from_env
 from lcb.auth.users import PostgresUsers
@@ -32,9 +35,20 @@ class ContextRequest(BaseModel):
     top_k: int = Field(5, ge=1, le=20)
 
 
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=254)
+    password: SecretStr = Field(max_length=MAX_LENGTH)  # SecretStr não aparece em logs nem em erros
+
+
 def create_app(services: Services, users, graph, verifier, cors_origins: list[str] | None = None,
-               playbook=None) -> FastAPI:
+               playbook=None, passwords=None) -> FastAPI:
     app = FastAPI(title="Legal Company Brain API")
+
+    @app.exception_handler(RequestValidationError)
+    def invalid_request(_, exc: RequestValidationError) -> JSONResponse:
+        # o padrão do FastAPI devolve o valor recebido; aqui só o campo e o motivo
+        return JSONResponse({"detail": [{"loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]}, 422)
+
     if cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["GET", "POST", "PUT"],
                            allow_headers=["Authorization", "Content-Type"])
@@ -45,7 +59,12 @@ def create_app(services: Services, users, graph, verifier, cors_origins: list[st
         if cred is None:
             raise HTTPException(401, "login necessário", {"WWW-Authenticate": "Bearer"})
         try:
-            email = verifier.email(cred.credentials)
+            try:
+                email = verifier.email(cred.credentials)
+            except AuthError:
+                if passwords is None:
+                    raise
+                email = passwords.email(cred.credentials)  # sessão de e-mail e senha
         except AuthError as e:
             log.warning("token recusado: %s", e)
             raise HTTPException(401, "token inválido", {"WWW-Authenticate": "Bearer"}) from e
@@ -63,6 +82,16 @@ def create_app(services: Services, users, graph, verifier, cors_origins: list[st
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    if passwords is not None:
+        @app.post("/auth/login")
+        def login(body: LoginRequest) -> dict:
+            try:
+                session = passwords.login(body.email, body.password.get_secret_value())
+            except AuthError as e:
+                log.warning("login por senha recusado")
+                raise HTTPException(401, "e-mail ou senha inválidos") from e
+            return {"access_token": session, "token_type": "bearer", "expires_in": SESSION_SECONDS}
 
     @app.get("/me")
     def me(user: User = Depends(current_user)) -> dict:
@@ -106,6 +135,9 @@ def create_app(services: Services, users, graph, verifier, cors_origins: list[st
 def create_app_from_env() -> FastAPI:
     load_env_files()
     services = build_services(Settings.from_env())
+    passwords = None
+    if os.environ.get("PASSWORD_LOGIN", "false").strip().lower() == "true":
+        passwords = PasswordAuth(PostgresCredentials(services.repo), os.environ.get("LCB_SESSION_SECRET", ""))
     origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
     return create_app(services, PostgresUsers(services.repo), PostgresGraph(services.repo), verifier_from_env(), origins,
-                      PostgresPlaybook(services.repo))
+                      PostgresPlaybook(services.repo), passwords)

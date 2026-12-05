@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import sys
 import tempfile
 from datetime import date
 from pathlib import Path
 
+from lcb.auth.passwords import PostgresCredentials, hash_password
 from lcb.auth.policy import PROFILES
 from lcb.auth.tokens import issue_dev_token
 from lcb.auth.users import DEMO_USERS, add_user, seed_demo_access, seed_playbook_access
@@ -110,6 +112,21 @@ def cmd_add_user(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_set_password(a: argparse.Namespace) -> int:
+    # digitada no terminal, sem eco; nunca como argumento (ficaria no histórico)
+    first = getpass.getpass("Nova senha (12+ caracteres): ")
+    if first != getpass.getpass("Repita a senha: "):
+        print("as senhas não conferem", file=sys.stderr)
+        return 2
+    try:
+        PostgresCredentials(_services().repo).set(a.email, hash_password(first))
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
+    print("senha definida")
+    return 0
+
+
 def cmd_dev_token(a: argparse.Namespace) -> int:
     print(issue_dev_token(a.email, a.minutes))
     return 0
@@ -198,6 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     au.add_argument("--role", required=True, choices=sorted(PROFILES))
     au.add_argument("--folder", action="append", default=[], help="repita para várias pastas")
     au.set_defaults(fn=cmd_add_user)
+    sp = sub.add_parser("set-password", help="define a senha de uma pessoa cadastrada")
+    sp.add_argument("email")
+    sp.set_defaults(fn=cmd_set_password)
     dt = sub.add_parser("dev-token", help="token de teste (só com AUTH_MODE=dev)")
     dt.add_argument("email")
     dt.add_argument("--minutes", type=int, default=60)
