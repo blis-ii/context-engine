@@ -122,3 +122,16 @@ A CLI não aplica permissões: é ferramenta de operação, para quem já tem ac
 
 `graph-sync CTR-001 [--demo]` e `graph-impact law:demo-juros`. Originais no S3 com `LCB_OBJECTS=s3`
 (`scripts/aws_setup_bucket.py` cria o bucket).
+
+## Playbook (etapas 3 e 4 do protótipo Spinal)
+
+`python -m lcb.cli init-db && python -m lcb.cli seed-playbook` carrega a carteira FICTÍCIA.
+
+Rotas em `/playbook`: `summary`, `grid`, `positions`, `exceptions`, `alerts`, `graph`, `audit`, `requests`
+(leitura, aceitam `?on=AAAA-MM-DD`); gravação em `readings/{contrato}/{posição}`, `requests`,
+`requests/{id}/decision`, `positions/{id}/review`, `norms`, `alerts/{id}/feedback`.
+
+Perfis: `socio` decide, revisa posição e registra norma; `advogado` lê, corrige leitura e encaminha;
+`estagiario` só vê grade, posições e grafo, sem valores nem exceções. A pasta limita os contratos.
+
+As leituras da etapa de IA entram por `PUT /playbook/readings`. Tudo em `playbook_record`, só acréscimo.
