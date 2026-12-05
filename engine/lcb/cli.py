@@ -7,6 +7,8 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
+from lcb.auth.tokens import issue_dev_token
+from lcb.auth.users import DEMO_USERS, seed_demo_access
 from lcb.config import Settings, load_env_files
 from lcb.context_engine.engine import ContextEngine, ContractNotFound
 from lcb.graph.core import impact
@@ -78,6 +80,17 @@ def cmd_graph_impact(a: argparse.Namespace) -> int:
         print(f"nó {a.node!r} não encontrado", file=sys.stderr)
         return 2
     _dump(impact(nodes, edges, a.node, date.today()))
+    return 0
+
+
+def cmd_seed_access(_: argparse.Namespace) -> int:
+    seed_demo_access(_services().repo)
+    print("usuários e pastas fictícios carregados: " + ", ".join(u[1] for u in DEMO_USERS))
+    return 0
+
+
+def cmd_dev_token(a: argparse.Namespace) -> int:
+    print(issue_dev_token(a.email, a.minutes))
     return 0
 
 
@@ -156,6 +169,11 @@ def main(argv: list[str] | None = None) -> int:
     gi = sub.add_parser("graph-impact", help="o que depende deste nó? ex.: law:demo-juros")
     gi.add_argument("node")
     gi.set_defaults(fn=cmd_graph_impact)
+    sub.add_parser("seed-access", help="usuários e pastas fictícios").set_defaults(fn=cmd_seed_access)
+    dt = sub.add_parser("dev-token", help="token de teste (só com AUTH_MODE=dev)")
+    dt.add_argument("email")
+    dt.add_argument("--minutes", type=int, default=60)
+    dt.set_defaults(fn=cmd_dev_token)
     i = sub.add_parser("ingest", help="guarda um arquivo e seu texto")
     i.add_argument("file")
     i.add_argument("--cdr", help="JSON no formato cdr-v0 com o texto já extraído")

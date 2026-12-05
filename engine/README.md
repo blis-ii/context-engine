@@ -67,3 +67,29 @@ Sem `--cdr`, o pipeline tenta ler o PDF com `pypdf` (só PDFs com texto digital;
 ## Pendências de decisão (não assumidas)
 
 Schema definitivo do CDR, permissões de **leitura** por usuário (diferentes da autorização para aprovar), auditoria além de `validation_run`, regras para múltiplos aprovadores e moeda única (BRL) no MVP.
+
+## API, login e permissões
+
+```bash
+python -m lcb.cli init-db && python -m lcb.cli seed-access     # usuários FICTÍCIOS
+uvicorn --factory lcb.api.app:create_app_from_env --host 127.0.0.1 --port 8000
+```
+
+Login: `AUTH_MODE=oidc` (SSO; configure `OIDC_*`) ou `AUTH_MODE=dev` com `LCB_DEV_AUTH_SECRET` (32+ caracteres)
+e `python -m lcb.cli dev-token joao@example.com`. A API não recebe senhas.
+
+Pasta (`fontes.acessos`) decide quais contratos a pessoa vê. O perfil decide o que aparece
+(proposta a validar, em `lcb/auth/policy.py`):
+
+| Perfil | Status e motivos | Trechos | Valores | Aprovador e evidências | Grafo |
+|---|---|---|---|---|---|
+| advogado | sim | sim | sim | sim | completo nas suas pastas |
+| estagiario | sim | sim | não | não | sem exceções |
+| admin | sim | não | não | não | não |
+
+A CLI não aplica permissões: é ferramenta de operação, para quem já tem acesso ao banco.
+
+## Grafo e S3
+
+`graph-sync CTR-001 [--demo]` e `graph-impact law:demo-juros`. Originais no S3 com `LCB_OBJECTS=s3`
+(`scripts/aws_setup_bucket.py` cria o bucket).

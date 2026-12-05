@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -44,6 +45,7 @@ class PostgresRepository:
             raise ValueError("DATABASE_URL não configurada")
         self.dsn = dsn
         self._connection = None
+        self._lock = threading.RLock()  # a API atende em várias threads com uma só conexão
 
     def _get_connection(self):
         c = self._connection
@@ -56,9 +58,10 @@ class PostgresRepository:
 
     @contextmanager
     def _conn(self):
-        c = self._get_connection()
-        with c.transaction():
-            yield c
+        with self._lock:
+            c = self._get_connection()
+            with c.transaction():
+                yield c
 
     def close(self) -> None:
         if self._connection is not None and not self._connection.closed:

@@ -67,9 +67,11 @@ def ingest_document(
     )
     if not created:
         existing = services.repo.list_chunks(doc.id)
-        return IngestResult(doc.id, sha, True, len(existing), False, doc.extracted_fields, warnings)
+        # ingestão interrompida deixa documento sem trechos: completa em vez de ignorar
+        if existing or not blocks:
+            return IngestResult(doc.id, sha, True, len(existing), False, doc.extracted_fields, warnings)
 
     chunks = chunk_blocks(doc.id, blocks)
     services.repo.save_chunks(chunks)
     indexed = index_chunks(services, chunks)
-    return IngestResult(doc.id, sha, False, len(chunks), indexed, fields, warnings)
+    return IngestResult(doc.id, sha, not created, len(chunks), indexed, fields, warnings)
