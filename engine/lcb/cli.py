@@ -7,8 +7,9 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
+from lcb.auth.policy import PROFILES
 from lcb.auth.tokens import issue_dev_token
-from lcb.auth.users import DEMO_USERS, seed_demo_access
+from lcb.auth.users import DEMO_USERS, add_user, seed_demo_access, seed_playbook_access
 from lcb.config import Settings, load_env_files
 from lcb.context_engine.engine import ContextEngine, ContractNotFound
 from lcb.graph.core import impact
@@ -17,6 +18,8 @@ from lcb.graph.store import InMemoryGraph, PostgresGraph, sync_contract
 from lcb.ingestion.cdr import blocks_from_json
 from lcb.ingestion.pipeline import ingest_document, reindex_document
 from lcb.sample_data import seed
+from lcb.playbook.sample import CONTRACTS, seed_playbook
+from lcb.playbook.store import PostgresPlaybook
 from lcb.services import Services, build_services
 from lcb.storage.postgres import PostgresRepository
 
@@ -86,6 +89,24 @@ def cmd_graph_impact(a: argparse.Namespace) -> int:
 def cmd_seed_access(_: argparse.Namespace) -> int:
     seed_demo_access(_services().repo)
     print("usuários e pastas fictícios carregados: " + ", ".join(u[1] for u in DEMO_USERS))
+    return 0
+
+
+def cmd_seed_playbook(_: argparse.Namespace) -> int:
+    repo = _services().repo
+    print(f"{seed_playbook(PostgresPlaybook(repo))} registros fictícios gravados")
+    seed_playbook_access(repo, CONTRACTS)
+    print("pastas e acessos da carteira configurados")
+    return 0
+
+
+def cmd_add_user(a: argparse.Namespace) -> int:
+    try:
+        add_user(_services().repo, a.email, a.name, a.role, a.folder)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
+    print(f"cadastrado: perfil {a.role}, pastas {a.folder or 'nenhuma'}")
     return 0
 
 
@@ -170,6 +191,13 @@ def main(argv: list[str] | None = None) -> int:
     gi.add_argument("node")
     gi.set_defaults(fn=cmd_graph_impact)
     sub.add_parser("seed-access", help="usuários e pastas fictícios").set_defaults(fn=cmd_seed_access)
+    sub.add_parser("seed-playbook", help="carteira fictícia do playbook").set_defaults(fn=cmd_seed_playbook)
+    au = sub.add_parser("add-user", help="cadastra quem pode entrar pelo SSO")
+    au.add_argument("email")
+    au.add_argument("--name", required=True)
+    au.add_argument("--role", required=True, choices=sorted(PROFILES))
+    au.add_argument("--folder", action="append", default=[], help="repita para várias pastas")
+    au.set_defaults(fn=cmd_add_user)
     dt = sub.add_parser("dev-token", help="token de teste (só com AUTH_MODE=dev)")
     dt.add_argument("email")
     dt.add_argument("--minutes", type=int, default=60)

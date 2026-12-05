@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
+from lcb.api.playbook_routes import router as playbook_router
 from lcb.auth.policy import User, filter_context, filter_impact, filter_validation
 from lcb.auth.tokens import AuthError, verifier_from_env
 from lcb.auth.users import PostgresUsers
@@ -20,6 +21,7 @@ from lcb.config import Settings, load_env_files
 from lcb.context_engine.engine import ContextEngine, ContractNotFound
 from lcb.graph.core import impact
 from lcb.graph.store import PostgresGraph
+from lcb.playbook.store import PostgresPlaybook
 from lcb.services import Services, build_services
 
 log = logging.getLogger("lcb.api")
@@ -30,10 +32,11 @@ class ContextRequest(BaseModel):
     top_k: int = Field(5, ge=1, le=20)
 
 
-def create_app(services: Services, users, graph, verifier, cors_origins: list[str] | None = None) -> FastAPI:
+def create_app(services: Services, users, graph, verifier, cors_origins: list[str] | None = None,
+               playbook=None) -> FastAPI:
     app = FastAPI(title="Legal Company Brain API")
     if cors_origins:
-        app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["GET", "POST"],
+        app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["GET", "POST", "PUT"],
                            allow_headers=["Authorization", "Content-Type"])
     engine = ContextEngine(services)
     bearer = HTTPBearer(auto_error=False)
@@ -95,6 +98,8 @@ def create_app(services: Services, users, graph, verifier, cors_origins: list[st
             raise HTTPException(404, "nó não encontrado")
         return filter_impact(impact(nodes, edges, node_id, date.today()), user)
 
+    if playbook is not None:
+        app.include_router(playbook_router(playbook, current_user))
     return app
 
 
@@ -102,4 +107,5 @@ def create_app_from_env() -> FastAPI:
     load_env_files()
     services = build_services(Settings.from_env())
     origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
-    return create_app(services, PostgresUsers(services.repo), PostgresGraph(services.repo), verifier_from_env(), origins)
+    return create_app(services, PostgresUsers(services.repo), PostgresGraph(services.repo), verifier_from_env(), origins,
+                      PostgresPlaybook(services.repo))
